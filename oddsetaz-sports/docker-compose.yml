@@ -1,0 +1,63 @@
+version: '3.9'
+
+services:
+  # ── PostgreSQL Database ────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: oddsetaz_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: oddsetaz_sports
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: oddsetaz_pass
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ── Redis (optional — for session caching & rate limiting) ─────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: oddsetaz_redis
+    restart: unless-stopped
+    ports:
+      - '6379:6379'
+    command: redis-server --save 60 1 --loglevel warning
+
+  # ── Backend API ────────────────────────────────────────────────────────────
+  backend:
+    container_name: oddsetaz_backend
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://postgres:oddsetaz_pass@postgres:5432/oddsetaz_sports
+      JWT_SECRET: change-me-in-production
+      PORT: 4000
+      NODE_ENV: development
+      SETAZ_RATE_USD: '0.0045'
+      SETAZ_WELCOME_BONUS: '15000'
+    ports:
+      - '4000:4000'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+
+volumes:
+  postgres_data:
+
+# ── Usage ──────────────────────────────────────────────────────────────────────
+# Start everything:       docker compose up -d
+# View logs:              docker compose logs -f backend
+# Stop everything:        docker compose down
+# Reset database:         docker compose down -v && docker compose up -d
+# Run migrations:         docker compose exec backend npx prisma migrate dev

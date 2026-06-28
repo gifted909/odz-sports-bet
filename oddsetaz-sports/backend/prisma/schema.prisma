@@ -1,0 +1,147 @@
+// This is your Prisma schema file
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ── Users ──────────────────────────────────────────────────────────────────────
+
+model User {
+  id           String   @id @default(uuid())
+  username     String   @unique
+  email        String   @unique
+  phone        String?
+  passwordHash String
+  avatar       String?
+  balance      Float    @default(15000)  // SETAZ balance
+  totalBets    Int      @default(0)
+  totalWon     Int      @default(0)
+  totalLost    Int      @default(0)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  bets         Bet[]
+  transactions WalletTx[]
+
+  @@map("users")
+}
+
+// ── Matches ────────────────────────────────────────────────────────────────────
+
+model Match {
+  id          String      @id @default(uuid())
+  externalId  String?     @unique   // from odds API
+  leagueId    String
+  leagueName  String
+  leagueFlag  String      @default("⚽")
+  homeTeamId  String
+  homeTeamName String
+  homeShort   String
+  homeColor   String      @default("#445")
+  homeEspnId  Int?
+  awayTeamId  String
+  awayTeamName String
+  awayShort   String
+  awayColor   String      @default("#445")
+  awayEspnId  Int?
+  isLive      Boolean     @default(false)
+  minute      Int?
+  homeScore   Int         @default(0)
+  awayScore   Int         @default(0)
+  status      String      @default("upcoming")   // upcoming|live|halftime|finished
+  startTime   DateTime?
+
+  // 1X2
+  oddsH       Float       @default(2.0)
+  oddsD       Float       @default(3.4)
+  oddsA       Float       @default(3.5)
+  // Over/Under
+  oddsO25     Float       @default(1.85)
+  oddsU25     Float       @default(1.95)
+  oddsO35     Float       @default(2.90)
+  oddsU35     Float       @default(1.40)
+  // BTTS
+  oddsBttsY   Float       @default(1.85)
+  oddsBttsN   Float       @default(1.95)
+  // AH
+  oddsAhH     Float       @default(1.95)
+  oddsAhA     Float       @default(1.90)
+  oddsAhLine  Float       @default(0)
+
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  betsPlaced  BetPick[]
+  events      MatchEvent[]
+
+  @@map("matches")
+}
+
+model MatchEvent {
+  id          String   @id @default(uuid())
+  matchId     String
+  match       Match    @relation(fields: [matchId], references: [id])
+  minute      Int
+  type        String   // goal|yellow|red|sub|var|penalty
+  team        String   // home|away
+  player      String
+  description String?
+  createdAt   DateTime @default(now())
+
+  @@map("match_events")
+}
+
+// ── Bets ───────────────────────────────────────────────────────────────────────
+
+model Bet {
+  id           String    @id @default(uuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id])
+  stake        Float                             // in SETAZ
+  potentialWin Float
+  totalOdds    Float
+  mode         String    @default("single")      // single|acca
+  status       String    @default("pending")     // pending|won|lost|cashout|void
+  book         String    @default("oddsetaz")
+  cashoutValue Float?
+  settledAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  picks        BetPick[]
+
+  @@map("bets")
+}
+
+model BetPick {
+  id          String  @id @default(uuid())
+  betId       String
+  bet         Bet     @relation(fields: [betId], references: [id])
+  matchId     String
+  match       Match   @relation(fields: [matchId], references: [id])
+  marketKey   String  // h|d|a|o25|u25|bttsY|bttsN|ahH|ahA
+  selection   String
+  odd         Float
+
+  @@map("bet_picks")
+}
+
+// ── Wallet Transactions ────────────────────────────────────────────────────────
+
+model WalletTx {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id])
+  type         String   // deposit|withdrawal|bet|win|cashout|bonus
+  amount       Float
+  balanceAfter Float
+  description  String
+  createdAt    DateTime @default(now())
+
+  @@map("wallet_transactions")
+}
